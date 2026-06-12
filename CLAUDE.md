@@ -45,7 +45,7 @@ bin/test gtfsdb.tests.test_model.TestRoute  # single class
 ## Architecture
 
 ### Data Flow
-```
+```text
 GTFS ZIP (URL or local)
   → GTFS.load()         [model/gtfs.py]   — downloads + unzips to temp dir
   → Database.load_tables()  [model/db.py] — iterates ORM classes in dependency order

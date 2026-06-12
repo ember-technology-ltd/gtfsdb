@@ -105,17 +105,21 @@ class UniversalCalendar(Base):
         """
         start_time = time.time()
         ignore_past_dates = kwargs.get('ignore_past_dates', config.DEFAULT_IGNORE_PAST_DATES)
+        max_future_days = kwargs.get('max_future_days', config.DEFAULT_MAX_CALENDAR_FUTURE_DAYS)
         batch_size = kwargs.get('batch_size', config.DEFAULT_BATCH_SIZE)
         today = datetime.date.today()
+        horizon = today + datetime.timedelta(days=max_future_days)
         session = db.session
 
         service_dates = set()
         for c in session.query(Calendar):
-            for row in c.to_date_list(ignore_past_dates=ignore_past_dates):
+            for row in c.to_date_list(ignore_past_dates=ignore_past_dates, max_future_days=max_future_days):
                 service_dates.add((row['service_id'], row['date']))
 
         for calendar_date in session.query(CalendarDate):
             if ignore_past_dates and calendar_date.date < today:
+                continue
+            if calendar_date.date > horizon:
                 continue
             key = (calendar_date.service_id, calendar_date.date)
             if calendar_date.is_addition:

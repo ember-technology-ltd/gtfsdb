@@ -2,25 +2,20 @@ from gtfsdb import util
 from gtfsdb.model.db import Database
 from gtfsdb.api import database_load
 
-from importlib.resources import files
-import os
+from importlib.resources import as_file, files
 import logging
 log = logging.getLogger(__name__)
 
 
 def get_test_directory_path():
-    """ will return current path ... tries to handle c:\\ windows junk """
-    path = str(files('gtfsdb') / 'tests')
-    path = path.replace('c:\\', '/').replace('\\', '/')
-    return path
+    """ resolve the bundled tests directory to a real filesystem Path """
+    with as_file(files('gtfsdb') / 'tests') as path:
+        return path
 
 
 def get_gtfs_file_uri(gtfs_file):
     """ will send back proper file:////blah/test_file.zip """
-    dir_path = get_test_directory_path()
-    file_uri = "file://{0}".format(os.path.join(dir_path, gtfs_file))
-    file_uri = file_uri.replace('\\', '/')
-    return file_uri
+    return (get_test_directory_path() / gtfs_file).as_uri()
 
 
 def load_sqlite(db_name=None, gtfs_name='multi-date-feed.zip', ignore_past_dates=False):
