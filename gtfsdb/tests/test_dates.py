@@ -8,7 +8,9 @@ import shutil
 import datetime
 
 from gtfsdb import *
-from .base import load_sqlite
+from gtfsdb.api import database_load
+from gtfsdb import config, util
+from .base import load_sqlite, get_gtfs_file_uri
 
 import logging
 log = logging.getLogger(__name__)
@@ -105,6 +107,37 @@ class TestRouteStop(unittest.TestCase):
         self.assertTrue(len(rs) > 1)
         for s in rs:
             self.assertTrue("good, I see active stop id: {0}".format(s.stop_id))
+
+
+class TestIgnorePastDates(unittest.TestCase):
+    """
+    loads the kent sample feed (calendar spans both the past and the future relative
+    to today) WITHOUT the ignore_past_dates kwarg, so this exercises the application
+    default of only loading service dates from today forward
+    """
+    db = None
+
+    def setUp(self):
+        if TestIgnorePastDates.db is None:
+            gtfs_uri = get_gtfs_file_uri('kent-sample-feed.zip')
+            url = util.make_temp_sqlite_db_uri()
+            TestIgnorePastDates.db = database_load(gtfs_uri, url=url)
+        self.db = TestIgnorePastDates.db
+
+    def test_no_past_dates_in_universal_calendar(self):
+        today = datetime.date.today()
+        past_rows = self.db.session.query(UniversalCalendar).filter(UniversalCalendar.date < today).count()
+        self.assertEqual(past_rows, 0)
+
+    def test_has_current_dates(self):
+        today = datetime.date.today()
+        future_rows = self.db.session.query(UniversalCalendar).filter(UniversalCalendar.date >= today).count()
+        self.assertTrue(future_rows > 0)
+
+    def test_future_dates_capped(self):
+        cap = datetime.date.today() + datetime.timedelta(days=config.DEFAULT_MAX_CALENDAR_FUTURE_DAYS)
+        beyond_cap_rows = self.db.session.query(UniversalCalendar).filter(UniversalCalendar.date > cap).count()
+        self.assertEqual(beyond_cap_rows, 0)
 
 
 def main(argv):

@@ -16,6 +16,13 @@ gtfs.zip
 .DS_Store
 **/tests/*feed
 
+# local GTFS development data
+gtfs_essex/
+gtfs_kent/
+gtfs_essex.zip
+gtfs_kent.zip
+shaped_gtfs.zip
+
 # C extensions
 *.so
 

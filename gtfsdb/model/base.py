@@ -1,4 +1,4 @@
-from pkg_resources import resource_filename  # @UnresolvedImport
+from importlib.resources import files
 
 from gtfsdb import config, util
 from sqlalchemy.ext.declarative import declarative_base
@@ -160,7 +160,7 @@ class _Base(object):
         if cls.datasource == config.DATASOURCE_GTFS:
             directory = kwargs.get('gtfs_directory')
         elif cls.datasource == config.DATASOURCE_LOOKUP:
-            directory = resource_filename('gtfsdb', 'data')
+            directory = str(files('gtfsdb') / 'data')
 
         # step 3: load the file
         log.info("load {0}".format(cls.__name__))

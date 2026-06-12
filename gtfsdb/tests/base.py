@@ -2,32 +2,30 @@ from gtfsdb import util
 from gtfsdb.model.db import Database
 from gtfsdb.api import database_load
 
-from pkg_resources import resource_filename
-import os
+from importlib.resources import as_file, files
 import logging
 log = logging.getLogger(__name__)
 
 
 def get_test_directory_path():
-    """ will return current path ... tries to handle c:\\ windows junk """
-    path = resource_filename('gtfsdb', 'tests')
-    path = path.replace('c:\\', '/').replace('\\', '/')
-    return path
+    """ resolve the bundled tests directory to a real filesystem Path """
+    with as_file(files('gtfsdb') / 'tests') as path:
+        return path
 
 
 def get_gtfs_file_uri(gtfs_file):
     """ will send back proper file:////blah/test_file.zip """
-    dir_path = get_test_directory_path()
-    file_uri = "file://{0}".format(os.path.join(dir_path, gtfs_file))
-    file_uri = file_uri.replace('\\', '/')
-    return file_uri
+    return (get_test_directory_path() / gtfs_file).as_uri()
 
 
-def load_sqlite(db_name=None, gtfs_name='multi-date-feed.zip'):
-    # import pdb; pdb.set_trace()
+def load_sqlite(db_name=None, gtfs_name='multi-date-feed.zip', ignore_past_dates=False):
+    """
+    NOTE: ignore_past_dates defaults to False here (unlike the app default), since the
+    bundled test feeds have historic calendars and many tests assert on past dates
+    """
     gtfs_uri = get_gtfs_file_uri(gtfs_name)
     url = util.make_temp_sqlite_db_uri(db_name)
-    db = database_load(gtfs_uri, url=url, current_tables=True)
+    db = database_load(gtfs_uri, url=url, current_tables=True, ignore_past_dates=ignore_past_dates)
     return db
 
 
@@ -44,7 +42,8 @@ def load_pgsql(url, schema="current_test"):
     """
     #import pdb; pdb.set_trace()
     gtfs_uri = get_gtfs_file_uri('multi-date-feed.zip')
-    db = database_load(gtfs_uri, url=url, schema=schema, is_geospatial=True, current_tables=True)
+    db = database_load(gtfs_uri, url=url, schema=schema, is_geospatial=True, current_tables=True,
+                       ignore_past_dates=False)
     return db
 
 
