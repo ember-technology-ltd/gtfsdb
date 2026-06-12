@@ -125,7 +125,7 @@ class StopTime(Base):
         """
         session = db.session()
         batch_size = config.DEFAULT_BATCH_SIZE
-        total_rows = session.query(func.count(StopTime.shape_id)).scalar()
+        total_rows = session.query(func.count(StopTime.trip_id)).scalar()
 
         try:
             trip_id = "-111"

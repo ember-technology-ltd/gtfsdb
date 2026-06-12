@@ -20,6 +20,7 @@ def make_kwargs(args):
         do_postprocess=not args.ignore_postprocess,
         ignore_distance_postprocess=args.ignore_distance_postprocess,
         ignore_blocks=args.ignore_blocks,
+        ignore_past_dates=not args.include_past_dates,
         tables=args.tables,
         batch_size=args.batch_size
     )
@@ -57,6 +58,9 @@ def get_args(prog_name='gtfsdb-load', do_parse=True):
                         help="don't run any postprocess model routines (will leave some tables empty ... but will load raw gtfs data)")
     parser.add_argument('--ignore_blocks', '-nb', default=False, action='store_true',
                         help="don't bother populating the derrived block table")
+    parser.add_argument('--include_past_dates', '-ipd', default=False, action='store_true',
+                        help="also populate universal_calendar with service dates in the past "
+                             "(by default only dates from today forward are loaded)")
 
     if do_parse:
         args = parser.parse_args()

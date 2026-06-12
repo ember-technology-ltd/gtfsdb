@@ -41,16 +41,23 @@ class Calendar(Base):
         item_func = weekday_dict.iteritems if hasattr(weekday_dict, 'iteritems') else weekday_dict.items
         return [v for k, v in item_func() if getattr(self, k)]
 
-    def to_date_list(self):
+    def to_date_list(self, ignore_past_dates=config.DEFAULT_IGNORE_PAST_DATES,
+                     max_future_days=config.DEFAULT_MAX_CALENDAR_FUTURE_DAYS):
         """
-        TODO: we need better date limiting management here ... this routine could spin a long time w/forever dates
-        TODO: for example, if the begin date is 1900 or end date is 9999, then that'll cause a major slowdown
+        Expand this calendar row into one dict per active service date.
+        The range is clamped so feeds with effectively unbounded calendars
+        (e.g. end_date of 9999-12-31) don't expand into millions of rows;
+        with ignore_past_dates, dates before today are skipped entirely.
         """
+        today = datetime.date.today()
+        range_start = max(self.start_date, today) if ignore_past_dates else self.start_date
+        range_end = min(self.end_date, today + datetime.timedelta(days=max_future_days))
+
         date_list = []
         weekdays = self.weekday_list()
-        diff = self.end_date - self.start_date
+        diff = range_end - range_start
         for i in range(diff.days + 1):
-            d = self.start_date + datetime.timedelta(days=i)
+            d = range_start + datetime.timedelta(days=i)
             if d.weekday() in weekdays:
                 date_list.append(dict(service_id=self.service_id, date=d))
         return date_list
@@ -90,19 +97,35 @@ class UniversalCalendar(Base):
 
     @classmethod
     def load(cls, db, **kwargs):
+        """
+        Resolve the calendar expansion plus calendar_dates additions/removals in
+        memory first, then bulk-insert the final rows in batches. This avoids the
+        old per-exception MERGE/DELETE round trips against the database, which
+        dominated load time for feeds with many calendar_dates entries.
+        """
         start_time = time.time()
+        ignore_past_dates = kwargs.get('ignore_past_dates', config.DEFAULT_IGNORE_PAST_DATES)
+        batch_size = kwargs.get('batch_size', config.DEFAULT_BATCH_SIZE)
+        today = datetime.date.today()
         session = db.session
+
+        service_dates = set()
         for c in session.query(Calendar):
-            session.add_all([cls(**r) for r in c.to_date_list()])
-        session.commit()
-        q = session.query(CalendarDate)
-        for calendar_date in q:
-            cd_kwargs = dict(date=calendar_date.date,
-                             service_id=calendar_date.service_id)
+            for row in c.to_date_list(ignore_past_dates=ignore_past_dates):
+                service_dates.add((row['service_id'], row['date']))
+
+        for calendar_date in session.query(CalendarDate):
+            if ignore_past_dates and calendar_date.date < today:
+                continue
+            key = (calendar_date.service_id, calendar_date.date)
             if calendar_date.is_addition:
-                session.merge(cls(**cd_kwargs))
+                service_dates.add(key)
             if calendar_date.is_removal:
-                session.query(cls).filter_by(**cd_kwargs).delete()
+                service_dates.discard(key)
+
+        rows = [dict(service_id=service_id, date=date) for service_id, date in sorted(service_dates)]
+        for i in range(0, len(rows), batch_size):
+            session.execute(cls.__table__.insert(), rows[i:i + batch_size])
         session.commit()
         process_time = time.time() - start_time
         log.debug('{0}.load ({1:.0f} seconds)'.format(cls.__name__, process_time))
